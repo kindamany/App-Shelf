@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>App Shelf</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#140a2e">
+<style>
+*{box-sizing:border-box;font-family:system-ui,sans-serif}
+body{margin:0;padding:16px;min-height:100vh;color:#fff;background:linear-gradient(150deg,#140a2e,#2a0f4a 50%,#062f3f) fixed}
+h1{font-family:Georgia,serif}
+button,label{display:inline-block;border:0;border-radius:99px;padding:14px 18px;font-weight:700;font-size:1rem;color:#fff;cursor:pointer;background:linear-gradient(120deg,#8b3dff,#e0389b);box-shadow:0 0 14px #b23ce088;transition:transform .1s}
+button:active,label:active{transform:scale(.92)}
+.app{display:flex;gap:8px;margin-top:14px}.app button:first-child{flex:1;text-align:left}
+.x{background:#ffffff1c;box-shadow:none}
+#run{position:fixed;inset:0;display:flex;flex-direction:column;background:#140a2e}#run[hidden]{display:none}
+#run button{border-radius:0;padding:8px;box-shadow:none}iframe{flex:1;border:0;background:#fff}
+</style></head><body>
+<h1>App Shelf</h1>
+<label>+ Add app<input id="f" type="file" accept=".html,.htm,text/html" multiple hidden></label>
+<p id="msg" role="status"></p><main id="list"></main>
+<div id="run" hidden><button id="back">‹ Back to shelf</button></div>
+<script>
+const $=id=>document.getElementById(id);
+let db,url;
+const say=t=>$('msg').textContent=t;
+const store=m=>db.transaction('a',m).objectStore('a');
+const done=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function draw(){
+ const apps=await done(store('readonly').getAll());
+ $('list').replaceChildren(...apps.map(a=>{
+  const row=document.createElement('div'),go=document.createElement('button'),x=document.createElement('button');
+  row.className='app';go.textContent=a.name.replace(/\.html?$/i,'');go.onclick=()=>run(a);
+  x.textContent='Remove';x.className='x';
+  x.onclick=async()=>{if(confirm('Remove '+a.name+' from the shelf?')){await done(store('readwrite').delete(a.name));draw()}};
+  row.append(go,x);return row}));
+ if(!apps.length)say('Your shelf is empty. Tap Add app and pick an HTML file.');
+}
+function run(a){
+ url=URL.createObjectURL(new Blob([a.html],{type:'text/html'}));
+ const f=document.createElement('iframe');f.allow='midi; gamepad; autoplay; fullscreen; clipboard-write';f.title=a.name;f.src=url;
+ $('run').append(f);$('run').hidden=false;history.pushState({run:1},'');
+}
+function close(){const f=document.querySelector('iframe');if(!f)return;f.remove();URL.revokeObjectURL(url);$('run').hidden=true}
+$('back').onclick=()=>{close();history.back()};
+onpopstate=e=>{if(!e.state)close()};
+$('f').onchange=async e=>{
+ try{for(const f of e.target.files){const html=await f.text();await done(store('readwrite').put({name:f.name,html}))}say('Added.')}
+ catch(err){say('Could not add that file. Check the phone has free space.')}
+ e.target.value='';draw();
+};
+const r=indexedDB.open('shelf',1);
+r.onupgradeneeded=()=>r.result.createObjectStore('a',{keyPath:'name'});
+r.onsuccess=()=>{db=r.result;draw()};
+r.onerror=()=>say('Storage is blocked in this browser.');
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>say('Offline mode could not start. It needs an https address.'));
+</script></body></html>
